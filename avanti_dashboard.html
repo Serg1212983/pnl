@@ -219,6 +219,7 @@ select.inp option{background:var(--s2);}
   <button class="tab-btn active" onclick="switchTab('payments',this)">📅 Платежі</button>
   <button class="tab-btn" onclick="switchTab('pnl',this)">📊 P&L</button>
   <button class="tab-btn" onclick="switchTab('clients',this)">👥 Клієнти</button>
+  <button class="tab-btn" onclick="switchTab('stages',this);renderStages()">🎯 Етапи</button>
 </div>
 
 <!-- ══════════ TAB 1: PAYMENTS ══════════ -->
@@ -820,6 +821,60 @@ select.inp option{background:var(--s2);}
   <div id="cli-list"></div>
 </div>
 
+<!-- ══════════ TAB 5: ЕТАПИ ══════════ -->
+<div class="tab-panel" id="tab-stages">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--green),var(--cyan));display:flex;align-items:center;justify-content:center;font-size:18px;">🎯</div>
+      <div>
+        <div style="font-family:'Unbounded',sans-serif;font-size:15px;font-weight:700;">ЕТАПИ</div>
+        <div style="font-size:11px;color:var(--muted);">Впровадження і показники успіху</div>
+      </div>
+    </div>
+    <div class="month-nav">
+      <button class="mnav-btn" onclick="changeStgMonth(-1)">‹</button>
+      <span class="mnav-label" id="stg-month-label"></span>
+      <button class="mnav-btn" onclick="changeStgMonth(1)">›</button>
+    </div>
+  </div>
+
+  <div class="stats" style="margin-bottom:14px;">
+    <div class="card stat"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:var(--green)"></div>
+      <div class="stat-label">Помилки збору</div><div class="stat-val" id="stg-k-err">—</div><div class="stat-sub">ціль: 0</div></div>
+    <div class="card stat"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:var(--cyan)"></div>
+      <div class="stat-label">Через кабінети</div><div class="stat-val" id="stg-k-cab">—</div><div class="stat-sub">ціль: 50–70%</div></div>
+    <div class="card stat"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:var(--amber)"></div>
+      <div class="stat-label">Окупність реклами</div><div class="stat-val" id="stg-k-roas">—</div><div class="stat-sub">ціль: від 3× (беззбиток ~2,5× при маржі 40%)</div></div>
+    <div class="card stat"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:var(--purple)"></div>
+      <div class="stat-label">Конверсія AI-продажника</div><div class="stat-val" id="stg-k-bot">—</div><div class="stat-sub">розмови → замовлення</div></div>
+  </div>
+
+  <div class="card" style="padding:18px 20px;margin-bottom:14px;">
+    <div style="font-weight:700;margin-bottom:12px;">Показники місяця</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+      <div class="inp-group"><div class="inp-label">Склад: помилок збору, шт</div><input class="inp" type="number" id="stg-err" placeholder="0" oninput="stgSave()"></div>
+      <div class="inp-group"><div class="inp-label">Склад: рядків за годину (з РМК)</div><input class="inp" type="number" id="stg-lph" placeholder="0" oninput="stgSave()"></div>
+      <div class="inp-group"><div class="inp-label">Сайт: B2B-замовлень усього</div><input class="inp" type="number" id="stg-ord-all" placeholder="0" oninput="stgSave()"></div>
+      <div class="inp-group"><div class="inp-label">Сайт: з них через кабінети</div><input class="inp" type="number" id="stg-ord-cab" placeholder="0" oninput="stgSave()"></div>
+      <div class="inp-group"><div class="inp-label">Реклама: витрати</div><div class="inp-wrap"><span class="inp-currency">₴</span><input class="inp" type="number" id="stg-ad-spend" placeholder="0" oninput="stgSave()"></div></div>
+      <div class="inp-group"><div class="inp-label">Реклама: продажі з реклами</div><div class="inp-wrap"><span class="inp-currency">₴</span><input class="inp" type="number" id="stg-ad-sales" placeholder="0" oninput="stgSave()"></div></div>
+      <div class="inp-group"><div class="inp-label">AI-продажник: розмов</div><input class="inp" type="number" id="stg-bot-chats" placeholder="0" oninput="stgSave()"></div>
+      <div class="inp-group"><div class="inp-label">AI-продажник: замовлень</div><input class="inp" type="number" id="stg-bot-orders" placeholder="0" oninput="stgSave()"></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:10px;">Звідки цифри: склад — звіт РМК; кабінети — 1С або Хорошоп; реклама — кабінети Google Ads і Meta; бот — його звіт. Порожнє поле = показник ще не діє.</div>
+  </div>
+
+  <div class="card" style="padding:18px 20px;margin-bottom:14px;">
+    <div style="font-weight:700;margin-bottom:12px;">Етапи впровадження</div>
+    <div id="stg-list"></div>
+  </div>
+
+  <div class="card" style="padding:18px 20px;margin-bottom:14px;overflow-x:auto;">
+    <div style="font-weight:700;margin-bottom:12px;">Динаміка за 6 місяців</div>
+    <table id="stg-hist" style="width:100%;border-collapse:collapse;font-size:12px;"></table>
+  </div>
+</div>
+
 <!-- ══════════ TAB 4: НЕРУХОМІСТЬ ══════════ -->
 
 <!-- BROADCAST MODAL -->
@@ -1064,6 +1119,7 @@ let DB=(function(){
       clients: JSON.parse(JSON.stringify(BUILT_IN.clients||[])),
       cliData: JSON.parse(JSON.stringify(BUILT_IN.cliData||{})),
       realty: JSON.parse(JSON.stringify(BUILT_IN.realty||{})),
+      stages: (s.stages||{}),
       _v: DATA_VERSION,
       _ts: Date.now()
     };
@@ -1076,6 +1132,7 @@ let DB=(function(){
     clients: s.clients||[],
     cliData: s.cliData||{},
     realty: s.realty||{},
+    stages: s.stages||{},
     _v: s._v,
     _ts: s._ts||Date.now()
   };
@@ -1134,6 +1191,7 @@ function importFile(event){
       if(imported.clients) DB.clients = imported.clients;
       if(imported.cliData) DB.cliData = imported.cliData;
       if(imported.realty) DB.realty = imported.realty;
+      if(imported.stages) DB.stages = imported.stages;
       saveDB();
       loadPnl();
       renderPayments();
@@ -2096,6 +2154,7 @@ function doImport(){
       if(imp.payments) DB.payments=imp.payments;
       if(imp.clients) DB.clients=imp.clients;
       if(imp.cliData) DB.cliData={...DB.cliData,...imp.cliData};
+      if(imp.stages) DB.stages=imp.stages;
     } else {
       // старий формат тільки pnl
       DB.pnl={...DB.pnl,...imp};
@@ -2125,11 +2184,87 @@ function nv(id){return parseFloat(document.getElementById(id)?.value)||0;}
 function sv(id,v){const el=document.getElementById(id);if(el)el.value=v||'';}
 function pp(id){return document.getElementById(id);}
 
+
+// ══════════ ЕТАПИ ══════════
+const STG_STEPS=['0 · Штрихкоди, описи, артикули в 1С','1 · Піраміда бренду','2 · РМК — автоматизація складу, ТТН','3 · Сайт на Хорошопі (кабінети + магазин)','4 · Маркетинг: налаштування і навчання','5 · AI-продажник','6 · Найм комірника','7 · SunCRM + ERP','8 · Постачальники; AI-аналітик цін'];
+const STG_ST=['Не почато','В роботі','Готово'];
+let stgMonth=now.getMonth(), stgYear=now.getFullYear();
+function stgKey(y,m){return `${y??stgYear}-${m??stgMonth}`;}
+function stgDB(){if(!DB.stages)DB.stages={};if(!DB.stages.status)DB.stages.status={};if(!DB.stages.kpi)DB.stages.kpi={};return DB.stages;}
+function changeStgMonth(d){stgMonth+=d;if(stgMonth>11){stgMonth=0;stgYear++;}if(stgMonth<0){stgMonth=11;stgYear--;}renderStages();}
+const STG_F=[['stg-err','err'],['stg-lph','lph'],['stg-ord-all','all'],['stg-ord-cab','cab'],['stg-ad-spend','spend'],['stg-ad-sales','sales'],['stg-bot-chats','chats'],['stg-bot-orders','orders']];
+function stgCalc(k){
+  const n=v=>(v===''||v==null)?null:+v;
+  const r={err:n(k.err),cab:null,roas:null,bot:null};
+  if(n(k.all)>0&&n(k.cab)!=null) r.cab=n(k.cab)/n(k.all)*100;
+  if(n(k.spend)>0&&n(k.sales)!=null) r.roas=n(k.sales)/n(k.spend);
+  if(n(k.chats)>0&&n(k.orders)!=null) r.bot=n(k.orders)/n(k.chats)*100;
+  return r;
+}
+function stgCol(kind,v){
+  if(v==null) return 'var(--muted)';
+  if(kind==='err') return v===0?'var(--green)':(v<=2?'var(--amber)':'var(--red)');
+  if(kind==='cab') return v>=50?'var(--green)':(v>=20?'var(--amber)':'var(--red)');
+  if(kind==='roas') return v>=3?'var(--green)':(v>=2.5?'var(--amber)':'var(--red)');
+  return 'var(--text)';
+}
+function stgFmt(kind,v){
+  if(v==null) return '—';
+  if(kind==='err') return String(v);
+  if(kind==='roas') return v.toFixed(1).replace('.',',')+'×';
+  return Math.round(v)+'%';
+}
+function stgSave(){
+  const d=stgDB(), k={};
+  STG_F.forEach(([id,f])=>{const v=document.getElementById(id).value;if(v!=='')k[f]=+v;});
+  if(Object.keys(k).length) d.kpi[stgKey()]=k; else delete d.kpi[stgKey()];
+  saveDB(); stgShow(); stgHist();
+}
+function stgShow(){
+  const r=stgCalc(stgDB().kpi[stgKey()]||{});
+  [['err','stg-k-err'],['cab','stg-k-cab'],['roas','stg-k-roas'],['bot','stg-k-bot']].forEach(([kind,id])=>{
+    const el=document.getElementById(id); el.textContent=stgFmt(kind,r[kind]); el.style.color=stgCol(kind,r[kind]);
+  });
+}
+function stgSetStatus(i,v){stgDB().status[i]=+v;saveDB();renderStageList();}
+function renderStageList(){
+  const st=stgDB().status, cols=['var(--muted)','var(--amber)','var(--green)'];
+  document.getElementById('stg-list').innerHTML=STG_STEPS.map((name,i)=>{
+    const v=(st[i]!=null)?st[i]:(i<=1?1:0);
+    return `<div class="row" style="grid-template-columns:1fr auto;"><div class="row-name" style="color:${cols[v]}">${v===2?'✓ ':''}${name}</div>
+      <select class="inp" style="padding:6px 10px;font-size:12px;width:auto;" onchange="stgSetStatus(${i},this.value)">${STG_ST.map((t,j)=>`<option value="${j}"${j===v?' selected':''}>${t}</option>`).join('')}</select></div>`;
+  }).join('');
+}
+function stgHist(){
+  const rows=[];let y=stgYear,m=stgMonth;
+  for(let i=0;i<6;i++){rows.unshift([y,m]);m--;if(m<0){m=11;y--;}}
+  const th='padding:6px 8px;text-align:right;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);';
+  const td='padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);';
+  let h=`<tr><th style="${th}text-align:left;">Місяць</th><th style="${th}">Помилки</th><th style="${th}">Рядків/год</th><th style="${th}">Кабінети</th><th style="${th}">Окупність</th><th style="${th}">Бот</th></tr>`;
+  rows.forEach(([yy,mm])=>{
+    const k=stgDB().kpi[stgKey(yy,mm)]||{}, r=stgCalc(k);
+    h+=`<tr><td style="${td}text-align:left;">${MONTHS[mm].slice(0,3)} ${yy}</td>
+      <td style="${td}color:${stgCol('err',r.err)}">${stgFmt('err',r.err)}</td>
+      <td style="${td}">${k.lph!=null?k.lph:'—'}</td>
+      <td style="${td}color:${stgCol('cab',r.cab)}">${stgFmt('cab',r.cab)}</td>
+      <td style="${td}color:${stgCol('roas',r.roas)}">${stgFmt('roas',r.roas)}</td>
+      <td style="${td}">${stgFmt('bot',r.bot)}</td></tr>`;
+  });
+  document.getElementById('stg-hist').innerHTML=h;
+}
+function renderStages(){
+  document.getElementById('stg-month-label').textContent=MONTHS[stgMonth]+' '+stgYear;
+  const k=stgDB().kpi[stgKey()]||{};
+  STG_F.forEach(([id,f])=>{document.getElementById(id).value=(k[f]!=null)?k[f]:'';});
+  renderStageList(); stgShow(); stgHist();
+}
+
 // ══════════ INIT ══════════
 try{ initRealty(); }catch(e){}
 renderPayments();
 loadPnl();
 renderClients();
+try{ renderStages(); }catch(e){}
 // Нерухомість — відновити збережені ціль/курс/баланс і перерахувати
 try{ initRealty(); realtyCalc(); }catch(e){}
 // Відкрити першу вкладку (Платежі-1)
