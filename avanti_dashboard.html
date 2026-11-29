@@ -1220,6 +1220,31 @@ let DB=(function(){
   }
   save(DB); localStorage.setItem('avanti_mig_groups4','1');
 }catch(e){}})();
+// разова міграція 5: прибрати «клієнтів»-товари з імпорту; повне ім'я Гречки
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups5'))return;
+  DB.clients.filter(c=>/\d|deeply|шт\b|мл\b/i.test(c.name)&&String(c.id).startsWith('cx')).forEach(b=>{
+    Object.values(DB.cliData).forEach(m=>{delete m[b.id];});
+    DB.clients.splice(DB.clients.indexOf(b),1);
+  });
+  const g=DB.clients.find(c=>/^гречка олександра$/i.test(c.name.trim())); if(g) g.name='Гречка Олександра Олександрівна';
+  save(DB); localStorage.setItem('avanti_mig_groups5','1');
+}catch(e){}})();
+// разова міграція 6: правильне прізвище — Гричка (не Гречка), група Бісун; злити дублікати
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups6'))return;
+  const L=DB.clients;
+  const all=L.filter(c=>/гр[еи]чка/i.test(c.name));
+  let main=all.find(c=>c.id==='cgre')||all[0];
+  if(!main){main={id:'cgre',name:'',phone:''};L.push(main);}
+  main.name='Гричка Олександра Олександрівна'; main.group='g2';
+  all.filter(c=>c!==main).forEach(b=>{
+    Object.values(DB.cliData).forEach(m=>{ if(m[b.id]){ const t=m[main.id]||(m[main.id]={h1:0,h2:0}); t.h1=(t.h1||0)+(m[b.id].h1||0); t.h2=(t.h2||0)+(m[b.id].h2||0); t.dp=(t.dp||0)+(m[b.id].dp||0); delete m[b.id]; } });
+    L.splice(L.indexOf(b),1);
+  });
+  const g=L.filter(x=>x.group==='g2'); g.forEach(x=>L.splice(L.indexOf(x),1)); L.push(...g);
+  save(DB); localStorage.setItem('avanti_mig_groups6','1');
+}catch(e){}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
 
@@ -1888,6 +1913,7 @@ function renderClients(){
         </div>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${lvl.gel}%</b> · інші ТМ <b style="color:var(--text)">−${lvl.other}%</b>${(dpPrev>0||owner.deeply)?` · Deeply <b style="color:var(--text)">−${String(deeplyDisc(dpPrev)).replace('.',',')}%</b>`:''}</div>
+      ${unitDeeply(owner,cliKey())>tot?`<div style="font-size:12px;color:var(--red);margin-bottom:8px;">⚠️ Deeply (${fmt(unitDeeply(owner,cliKey()))}) більше за загальну суму замовлень — завантажте «Усі замовлення» за цей місяць</div>`:''}
       ${risk?`<div style="font-size:12px;color:var(--amber);margin-bottom:8px;">⚠️ Для збереження рівня ${lvl.name} бракує ${fmt(gapKeep)}</div>`:''}
       ${cur.next&&tot>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До ${cur.nextName}: ${fmt(cur.next-tot)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%"></div></div></div>`:''}`;
     members.forEach(c=>{
@@ -1995,7 +2021,7 @@ function importFromExcel(e,mode){
       }
 
       // Збираємо суми по клієнтах (можуть бути дублікати — Сабов 4 рази)
-      const sums={}, added=[];
+      const sums={}, added=[], skipped=[];
       // шукаємо рядок заголовків: колонки «Контрагент» і «Сумма/Сума» у будь-якому порядку
       let nameCol=0, amtCol=1, startRow=0;
       for(let r=0;r<Math.min(rows.length,15);r++){
@@ -2029,6 +2055,8 @@ function importFromExcel(e,mode){
         // немає такого клієнта в дашборді → додаємо нового
         if(!client){
           const clean=nameRaw.replace(/^\s*фоп\s*/i,'').replace(/\s+/g,' ').trim();
+          // не створюємо «клієнтів» з рядків товарів і підсумків; у файлі Deeply нових клієнтів не додаємо зовсім
+          if(mode==='dp'||/\d|deeply|шт\b|мл\b|итог|всего|разом|підсум/i.test(clean)){ skipped.push(clean); return; }
           client={id:'cx'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:clean,phone:''};
           DB.clients.push(client); added.push(clean);
         }
@@ -2052,7 +2080,7 @@ function importFromExcel(e,mode){
 
       saveDB();renderClients();
       if(matched>0){
-        toast(`✅ ${mode==='dp'?'Deeply':'Замовлення'}: ${matched} клієнтів за ${MONTHS[cliMonth]}${added.length?` · нових додано: ${added.length}`:''}`);
+        toast(`✅ ${mode==='dp'?'Deeply':'Замовлення'}: ${matched} клієнтів за ${MONTHS[cliMonth]}${added.length?` · нових додано: ${added.length}`:''}${skipped.length?` · пропущено рядків: ${skipped.length}`:''}`);
       } else {
         toast('⚠️ Клієнтів не знайдено. Перевір що файл з 1С правильний.');
       }
