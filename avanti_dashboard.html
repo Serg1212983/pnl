@@ -1159,6 +1159,33 @@ let DB=(function(){
   if(bp&&DB.payments&&!DB.payments.some(x=>x.id==='ag1')){DB.payments.push(JSON.parse(JSON.stringify(bp)));save(DB);}
   localStorage.setItem('avanti_mig_ag1','1');
 }catch(e){}})();
+// разова міграція: групи власників (листопад 2026) — нічого не видаляє, лише додає клієнтів і об'єднує в групи
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups1'))return;
+  const L=DB.clients;
+  const norm=t=>String(t).toLowerCase().replace(/фоп\s*/g,'').replace(/\s+/g,' ').trim();
+  function find(id,name){const n=norm(name);return L.find(c=>c.id===id)||L.find(c=>norm(c.name)===n);}
+  function ensure(id,name){let c=find(id,name);if(!c){c={id,name,phone:''};L.push(c);}return c;}
+  // Петрище → Павлище
+  const pet=L.find(c=>/петрище/i.test(c.name)); if(pet) pet.name='ФОП Павлище';
+  ensure('cosn','Осак Наталія');
+  const groups=[
+    ['gosak',[['cosk','Осак Олександр'],['c16a','Прислупська (маг.1)'],['c16b','Прислупська (маг.2)'],['c16c','Прислупська (маг.3)'],['clop','Лопатюк']]],
+    ['gberd',[['cber','Бердар'],['c11','Думен']]],
+    ['g1',[['c1','Немеш'],['c1b','ФОП Павлище']]],
+    ['g2',[['c19','ФОП Бісун'],['c19b','ФОП Холод'],['c19c','ФОП Копос'],['cgre','Гречка Олександра'],['cbis','Бішко Вікторія']]],
+    ['grom',[['crom','Роменський'],['c12','Морозько Олександр']]]
+  ];
+  groups.forEach(([gid,mem])=>{
+    const objs=[...new Set(mem.map(([id,name])=>{const c=ensure(id,name);c.group=gid;return c;}))];
+    // впорядкувати: власник першим, усі члени групи поруч
+    const first=Math.min(...objs.map(o=>L.indexOf(o)));
+    objs.forEach(o=>L.splice(L.indexOf(o),1));
+    L.splice(Math.min(first,L.length),0,...objs);
+  });
+  save(DB);
+  localStorage.setItem('avanti_mig_groups1','1');
+}catch(e){console.error(e);}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
 
@@ -1952,10 +1979,14 @@ function importFromExcel(e,mode){
 
         // Шукаємо клієнта в Dashboard
         const nameNorm=normalize(nameRaw);
-        const client=DB.clients.find(c=>{
-          const cn=normalize(c.name);
-          return nameNorm.includes(cn)||cn.includes(nameNorm)||
-            nameNorm.split(' ').some(w=>w.length>3&&cn.includes(w));
+        // обираємо клієнта з найбільшою кількістю збігів слів (щоб «Осак Наталія» ≠ «Осак Олександр»)
+        let client=null,best=0;
+        DB.clients.forEach(c=>{
+          const cw=normalize(c.name).split(/\s+/).filter(w=>w.length>2);
+          const nw=nameNorm.split(/\s+/);
+          let sc=cw.filter(w=>nw.some(x=>x.startsWith(w)||w.startsWith(x)&&x.length>3)).length;
+          if(sc>0&&sc===cw.length) sc+=0.5; // усі слова назви клієнта збіглися
+          if(sc>best){best=sc;client=c;}
         });
         if(!client) return;
 
