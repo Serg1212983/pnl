@@ -143,7 +143,7 @@ select.inp option{background:var(--s2);}
 .client-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}
 .client-name{font-weight:700;font-size:15px;}
 .client-total{font-family:'Unbounded',sans-serif;font-size:17px;font-weight:700;}
-.client-halves{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;}
+.client-halves{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px;}
 .half-inp-wrap{display:flex;flex-direction:column;gap:4px;}
 .half-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;}
 .client-bottom{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
@@ -800,21 +800,23 @@ select.inp option{background:var(--s2);}
 
   <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
     <button class="btn btn-green" style="padding:8px 16px;font-size:12px;" onclick="openAddClient()">＋ Клієнт</button>
-    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('15')">📱 Всім 15-го</button>
-    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('27')">📱 Близьким 27-го</button>
-    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('30')">📱 Всім 30-го</button>
-    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="document.getElementById('excel-inp').click()">📊 З Excel (1С)</button>
-    <input type="file" id="excel-inp" accept=".xlsx,.xls,.csv" style="display:none" onchange="importFromExcel(event)">
+    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('1')">📱 1-ше: знижки на місяць</button>
+    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('15')">📱 15-те: проміжний підсумок</button>
+    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="broadcastViber('25')">📱 25-те: добрати до рівня</button>
+    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="document.getElementById('excel-inp').click()">📊 Усі замовлення з Excel (1С)</button>
+    <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" onclick="document.getElementById('excel-dp').click()">📊 Замовлення Deeply з Excel</button>
+    <input type="file" id="excel-dp" accept=".xlsx,.xls,.csv" style="display:none" onchange="importFromExcel(event,'dp')">
+    <input type="file" id="excel-inp" accept=".xlsx,.xls,.csv" style="display:none" onchange="importFromExcel(event,'all')">
     <button class="btn btn-ghost" style="padding:8px 16px;font-size:12px;" id="notif-btn" onclick="toggleNotifications()">🔔 Сповіщення</button>
   </div>
 
   <!-- Excel import hint -->
   <div id="excel-hint" style="display:none;margin-bottom:12px;padding:12px 14px;background:rgba(34,211,238,.05);border:1px solid rgba(34,211,238,.15);border-radius:10px;font-size:12px;color:var(--muted);line-height:1.7;">
-    📊 <b style="color:var(--text)">Як вивантажити з 1С:</b><br>
-    1. В 1С відкрий <b>Звіти → Продажі → Продажі по контрагентах</b><br>
-    2. Встанови період (поточний місяць)<br>
-    3. Натисни <b>Зберегти → Excel</b><br>
-    4. Завантаж файл тут — суми підтягнуться автоматично
+    📊 <b style="color:var(--text)">Який файл потрібен з 1С:</b><br>
+    • Звіт з <b>сумою замовлень покупців</b> (не відвантажень) за місяць, по контрагентах, збережений у Excel.<br>
+    • Перша колонка — контрагент, друга — сума. Рядок «Підсумок» пропускається.<br>
+    • Кнопка «Усі замовлення» — загальна сума (разом з Deeply). Кнопка «Deeply» — той самий звіт з відбором лише по Deeply.<br>
+    • Спершу оберіть потрібний місяць стрілками вгорі.
     <button onclick="document.getElementById('excel-hint').style.display='none'" style="float:right;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;">✕</button>
   </div>
 
@@ -1740,116 +1742,111 @@ function changeCliMonth(d){cliMonth+=d;if(cliMonth>11){cliMonth=0;cliYear++;}if(
 function cliKey(){return `${cliYear}-${cliMonth}`;}
 function getCliData(){return DB.cliData[cliKey()]||{};}
 
+const CLUB=[
+  {name:'Старт',cls:'cat-none',min:0,gel:9,other:9},
+  {name:'ACTIVE',cls:'cat-active',min:20000,gel:10,other:9},
+  {name:'SPECIAL',cls:'cat-special',min:50000,gel:14,other:10},
+  {name:'VIP',cls:'cat-vip',min:100000,gel:23,other:12},
+  {name:'LIMITED',cls:'cat-limited',min:150000,gel:25,other:14},
+  {name:'EXCLUSIVE ★',cls:'cat-exclusive',min:200000,gel:27,other:16}
+];
+const MONTHS_GEN=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
 function getCategory(total){
-  if(total>=200000) return {name:'EXCLUSIVE ★',cls:'cat-exclusive',gel:27,other:16,next:null};
-  if(total>=150000) return {name:'LIMITED',cls:'cat-limited',gel:25,other:14,next:200000};
-  if(total>=100000) return {name:'VIP',cls:'cat-vip',gel:23,other:12,next:150000};
-  if(total>=50000)  return {name:'SPECIAL',cls:'cat-special',gel:14,other:10,next:100000};
-  if(total>=20000)  return {name:'ACTIVE',cls:'cat-active',gel:10,other:9,next:50000};
-  return {name:'—',cls:'cat-none',gel:0,other:0,next:20000};
+  let i=0;CLUB.forEach((c,k)=>{if(total>=c.min)i=k;});
+  const c=CLUB[i],n=CLUB[i+1];
+  return {name:c.name,cls:c.cls,gel:c.gel,other:c.other,min:c.min,next:n?n.min:null,nextName:n?n.name:null,idx:i};
 }
-
+function deeplyDisc(dp){return dp>=50000?31.5:23;}
+function prevKeyOf(){let m=cliMonth-1,y=cliYear;if(m<0){m=11;y--;}return `${y}-${m}`;}
+function nextMonthIdx(){return (cliMonth+1)%12;}
+function cliSum(d){d=d||{};return (d.h1||0)+(d.h2||0);}
+function membersOf(c){return c.group?DB.clients.filter(x=>x.group===c.group):[c];}
+function unitTotal(c,key){const data=DB.cliData[key]||{};return membersOf(c).reduce((s,m)=>s+cliSum(data[m.id]),0);}
+function unitDeeply(c,key){const data=DB.cliData[key]||{};return membersOf(c).reduce((s,m)=>s+((data[m.id]||{}).dp||0),0);}
+// рівень цього місяця = за сумою замовлень минулого місяця
+function unitLevel(c){return getCategory(unitTotal(c,prevKeyOf()));}
+function fmtS(v){return Math.round(v).toLocaleString('uk')+' ₴';}
+function greetOf(c){const g=(c.greet||'').trim();return g?`${g}, доброго дня!`:'Доброго дня!';}
+function clubMsg(c,day){
+  const lvl=unitLevel(c), tot=unitTotal(c,cliKey()), cur=getCategory(tot);
+  const G=greetOf(c), S='\n\nAVANTI Cosmetics';
+  if(day==='1'){
+    const dp=unitDeeply(c,prevKeyOf());
+    const dPart=dp>0?`, Deeply −${String(deeplyDisc(dp)).replace('.',',')}%`:'';
+    return `${G} З 1 ${MONTHS_GEN[cliMonth]} ваш рівень у Клубі AVANTI — ${lvl.name}.\n\nВаші знижки на ${MONTHS[cliMonth].toLowerCase()}: гель-лаки −${lvl.gel}%, інші бренди −${lvl.other}%${dPart}.\n\nДякуємо, що працюєте з нами!`+S;
+  }
+  const gapKeep=Math.max(0,lvl.min-tot);
+  if(day==='15'){
+    if(gapKeep>0) return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. Для збереження рівня ${lvl.name} до кінця місяця залишилося ${fmtS(gapKeep)}.`+S;
+    if(cur.next) return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. До рівня ${cur.nextName} бракує ${fmtS(cur.next-tot)}.`+S;
+    return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. Рівень ${cur.name} на ${MONTHS[nextMonthIdx()].toLowerCase()} уже ваш. Дякуємо!`+S;
+  }
+  // 25-те
+  if(gapKeep>0) return `${G} До збереження рівня ${lvl.name} і вашої знижки на ${MONTHS[nextMonthIdx()].toLowerCase()} бракує ${fmtS(gapKeep)}. Чи вдасться добрати до кінця місяця? Якщо так, підкажемо, що варто дозамовити.`+S;
+  if(cur.next) return `${G} До рівня ${cur.nextName} вам бракує ${fmtS(cur.next-tot)}. Замовте до кінця ${MONTHS_GEN[cliMonth]}, і з ${MONTHS_GEN[nextMonthIdx()]} діятимуть умови ${cur.nextName}.`+S;
+  return '';
+}
+// кому надсилати: 25-те — усім із ризиком втратити рівень + тим, кому до наступного ≤30% порогу
+function clubTarget(c,day){
+  if(c.noMsg) return false;
+  const lvl=unitLevel(c), tot=unitTotal(c,cliKey()), cur=getCategory(tot);
+  if(day==='1') return unitTotal(c,prevKeyOf())>0;
+  if(day==='15') return tot>0||lvl.min>0;
+  if(lvl.min>tot) return true;
+  return !!(cur.next&&tot>0&&(cur.next-tot)<=cur.next*0.3);
+}
+function setCliField(cid,f,v){const c=DB.clients.find(x=>x.id===cid);if(!c)return;c[f]=v;saveDB();}
+function setCliDp(cid,v){if(!DB.cliData[cliKey()])DB.cliData[cliKey()]={};if(!DB.cliData[cliKey()][cid])DB.cliData[cliKey()][cid]={h1:0,h2:0};DB.cliData[cliKey()][cid].dp=parseFloat(v)||0;saveDB();}
 function renderClients(){
   document.getElementById('cli-month-label').textContent=MONTHS[cliMonth]+' '+cliYear;
   const data=getCliData();
   let totalOborot=0,nearCount=0,exclCount=0,activeCount=0;
-
-  // Будуємо групи
-  const groups={};
-  DB.clients.forEach(c=>{
-    if(c.group){
-      if(!groups[c.group]) groups[c.group]=[];
-      groups[c.group].push(c);
-    }
-  });
-
-  // Рахуємо загальну суму групи
-  function getGroupTotal(groupId){
-    if(!groupId) return null;
-    return (groups[groupId]||[]).reduce((s,c)=>{const d=data[c.id]||{};return s+(d.h1||0)+(d.h2||0);},0);
-  }
-
-  // Рендеримо — спочатку групові власники, потім звичайні
-  const rendered=new Set();
+  const seen=new Set();
   let html='';
-
-  // Спочатку рендеримо заголовки груп
-  Object.entries(groups).forEach(([gid,members])=>{
-    const groupTotal=members.reduce((s,c)=>{const d=data[c.id]||{};return s+(d.h1||0)+(d.h2||0);},0);
-    const cat=getCategory(groupTotal);
-    const isNear=cat.next&&groupTotal>0&&(cat.next-groupTotal)<cat.next*.2;
-    const pct=cat.next?Math.round(groupTotal/cat.next*100):100;
-    const owner=members[0];
-    if(groupTotal>0){activeCount++;totalOborot+=groupTotal;}
+  const units=[];
+  DB.clients.forEach(c=>{const k=c.group||c.id;if(seen.has(k))return;seen.add(k);units.push(membersOf(c)[0]);});
+  units.forEach(owner=>{
+    const members=membersOf(owner), isGroup=!!owner.group;
+    const tot=unitTotal(owner,cliKey()), lvl=unitLevel(owner), cur=getCategory(tot);
+    const gapKeep=Math.max(0,lvl.min-tot);
+    const risk=gapKeep>0;
+    const isNear=risk||(cur.next&&tot>0&&(cur.next-tot)<cur.next*.2);
+    if(tot>0){activeCount++;totalOborot+=tot;}
     if(isNear) nearCount++;
-    if(cat.name==='EXCLUSIVE ★') exclCount++;
-
-    html+=`<div class="client-card${isNear?' near-target':''}" style="border-left:3px solid ${cat.name!=='—'?'rgba(129,140,248,.4)':'var(--border)'};margin-bottom:4px;">
-      <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--purple);margin-bottom:8px;font-weight:700;">👥 Група власника</div>
+    if(cur.name==='EXCLUSIVE ★') exclCount++;
+    const dpPrev=unitDeeply(owner,prevKeyOf());
+    const pct=cur.next?Math.round(tot/cur.next*100):100;
+    html+=`<div class="client-card${isNear?' near-target':''}"${isGroup?' style="border-left:3px solid rgba(129,140,248,.4);"':''}>
+      ${isGroup?'<div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--purple);margin-bottom:8px;font-weight:700;">👥 Група власника</div>':''}
       <div class="client-top">
         <span class="client-name">${owner.name}</span>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="cat-badge ${cat.cls}">${cat.name}</span>
-          <span class="client-total" style="color:${groupTotal>0?'var(--text)':'var(--muted)'}">${groupTotal>0?fmt(groupTotal):'0₴'}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <span style="font-size:10px;color:var(--muted)">${MONTHS[cliMonth].toLowerCase()}</span><span class="cat-badge ${lvl.cls}">${lvl.name}</span>
+          <span style="font-size:10px;color:var(--muted)">→ ${MONTHS[nextMonthIdx()].toLowerCase()}, якщо так і лишиться</span><span class="cat-badge ${cur.cls}">${cur.name}</span>
+          <span class="client-total" style="color:${tot>0?'var(--text)':'var(--muted)'}">${fmt(tot)}</span>
         </div>
       </div>
-      ${cat.next&&groupTotal>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До наступного рівня: ${fmt(cat.next-groupTotal)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%;background:${isNear?'var(--amber)':'var(--cyan)'}"></div></div></div>`:''}
-      ${cat.gel>0?`<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Гель/лаки: <b style="color:var(--text)">${cat.gel}%</b> · Інші ТМ: <b style="color:var(--text)">${cat.other}%</b></div>`:''}`;
-
-    // Під-рядки для кожного ФОП в групі
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${lvl.gel}%</b> · інші ТМ <b style="color:var(--text)">−${lvl.other}%</b>${dpPrev>0?` · Deeply <b style="color:var(--text)">−${String(deeplyDisc(dpPrev)).replace('.',',')}%</b>`:''}</div>
+      ${risk?`<div style="font-size:12px;color:var(--amber);margin-bottom:8px;">⚠️ Для збереження рівня ${lvl.name} бракує ${fmt(gapKeep)}</div>`:''}
+      ${cur.next&&tot>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До ${cur.nextName}: ${fmt(cur.next-tot)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%"></div></div></div>`:''}`;
     members.forEach(c=>{
-      rendered.add(c.id);
       const d=data[c.id]||{h1:0,h2:0};
-      const sub=(d.h1||0)+(d.h2||0);
       html+=`<div style="background:rgba(255,255,255,.03);border-radius:10px;padding:10px 12px;margin-bottom:6px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="font-size:13px;font-weight:600;color:var(--muted)">${c.name}</span>
-          <span style="font-size:13px;font-weight:700">${sub>0?fmt(sub):'0₴'}</span>
-        </div>
+        ${isGroup?`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:13px;font-weight:600;color:var(--muted)">${c.name}</span><span style="font-size:13px;font-weight:700">${fmt(cliSum(d))}</span></div>`:''}
         <div class="client-halves">
-          <div class="half-inp-wrap"><div class="half-label">1–15 число</div><input class="inp" type="number" value="${d.h1||''}" placeholder="0" oninput="updateCli('${c.id}','h1',this.value)"></div>
-          <div class="half-inp-wrap"><div class="half-label">16–30 число</div><input class="inp" type="number" value="${d.h2||''}" placeholder="0" oninput="updateCli('${c.id}','h2',this.value)"></div>
+          <div class="half-inp-wrap"><div class="half-label">Замовлення 1–15</div><input class="inp" type="number" value="${d.h1||''}" placeholder="0" oninput="updateCli('${c.id}','h1',this.value)"></div>
+          <div class="half-inp-wrap"><div class="half-label">Замовлення 16–31</div><input class="inp" type="number" value="${d.h2||''}" placeholder="0" oninput="updateCli('${c.id}','h2',this.value)"></div>
+          <div class="half-inp-wrap"><div class="half-label">з них Deeply</div><input class="inp" type="number" value="${d.dp||''}" placeholder="0" oninput="setCliDp('${c.id}',this.value)"></div>
         </div>
       </div>`;
     });
-
-    html+=`<div style="display:flex;gap:6px;margin-top:6px;">
-      ${groupTotal>0?`<button class="viber-btn" onclick="copyViberMsg('${owner.id}','15',${groupTotal})">📱 15-те</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','27',${groupTotal})">📱 27-ме</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','30',${groupTotal})">📱 30-те</button>`:''}
-      <button style="padding:4px 10px;border-radius:6px;border:1px solid rgba(251,113,133,.2);background:transparent;color:var(--red);font-size:11px;cursor:pointer;margin-left:auto" onclick="deleteGroup('${gid}')">✕</button>
-    </div></div>`;
+    html+=`<div class="client-bottom" style="flex-wrap:wrap;gap:6px;">
+        <input class="inp" style="max-width:170px;padding:6px 10px;font-size:12px;" placeholder="Звертання, напр. Ірино" value="${(owner.greet||'').replace(/"/g,'&quot;')}" oninput="setCliField('${owner.id}','greet',this.value)">
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${owner.noMsg?'checked':''} onchange="setCliField('${owner.id}','noMsg',this.checked);renderClients()"> не надсилати</label>
+        <button class="viber-btn" onclick="copyViberMsg('${owner.id}','1')">📱 1-ше</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','15')">📱 15-те</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','25')">📱 25-те</button>
+        <button style="padding:4px 10px;border-radius:6px;border:1px solid rgba(251,113,133,.2);background:transparent;color:var(--red);font-size:11px;cursor:pointer;margin-left:auto" onclick="${isGroup?`deleteGroup('${owner.group}')`:`deleteCli('${owner.id}')`}">✕</button>
+      </div></div>`;
   });
-
-  // Звичайні клієнти (без групи)
-  DB.clients.filter(c=>!c.group&&!rendered.has(c.id)).forEach((c,i)=>{
-    const d=data[c.id]||{h1:0,h2:0};
-    const total=(d.h1||0)+(d.h2||0);
-    if(total>0){activeCount++;totalOborot+=total;}
-    const cat=getCategory(total);
-    const isNear=cat.next&&total>0&&(cat.next-total)<cat.next*.2;
-    if(isNear) nearCount++;
-    if(cat.name==='EXCLUSIVE ★') exclCount++;
-    const pct=cat.next?Math.round(total/cat.next*100):100;
-    html+=`<div class="client-card${isNear?' near-target':''}">
-      <div class="client-top">
-        <span class="client-name">${c.name}</span>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="cat-badge ${cat.cls}">${cat.name}</span>
-          <span class="client-total" style="color:${total>0?'var(--text)':'var(--muted)'}">${total>0?fmt(total):'0₴'}</span>
-        </div>
-      </div>
-      <div class="client-halves">
-        <div class="half-inp-wrap"><div class="half-label">1–15 число</div><input class="inp" type="number" value="${d.h1||''}" placeholder="0" oninput="updateCli('${c.id}','h1',this.value)"></div>
-        <div class="half-inp-wrap"><div class="half-label">16–30 число</div><input class="inp" type="number" value="${d.h2||''}" placeholder="0" oninput="updateCli('${c.id}','h2',this.value)"></div>
-      </div>
-      ${cat.next&&total>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До наступного рівня: ${fmt(cat.next-total)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%;background:${isNear?'var(--amber)':'var(--cyan)'}"></div></div></div>`:''}
-      <div class="client-bottom">
-        ${cat.gel>0?`<span style="font-size:12px;color:var(--muted)">Гель/лаки: <b style="color:var(--text)">${cat.gel}%</b> · Інші ТМ: <b style="color:var(--text)">${cat.other}%</b></span>`:''}
-        ${total>0?`<button class="viber-btn" onclick="copyViberMsg('${c.id}','15',${total})">📱 15-те</button><button class="viber-btn" onclick="copyViberMsg('${c.id}','27',${total})">📱 27-ме</button><button class="viber-btn" onclick="copyViberMsg('${c.id}','30',${total})">📱 30-те</button>`:''}
-        <button style="padding:4px 10px;border-radius:6px;border:1px solid rgba(251,113,133,.2);background:transparent;color:var(--red);font-size:11px;cursor:pointer;" onclick="deleteCli('${c.id}')">✕</button>
-      </div>
-    </div>`;
-  });
-
   document.getElementById('cli-list').innerHTML=html||'<div style="text-align:center;padding:40px;color:var(--muted)">Немає клієнтів</div>';
   document.getElementById('cli-count').textContent=activeCount;
   document.getElementById('cli-total').textContent=fmt(totalOborot);
@@ -1862,27 +1859,11 @@ function updateCli(cid,half,val){
   if(!DB.cliData[cliKey()][cid]) DB.cliData[cliKey()][cid]={h1:0,h2:0};
   DB.cliData[cliKey()][cid][half]=parseFloat(val)||0;
   saveDB();
-  // оновлюємо тільки статистику без перерендеру
-  const data=getCliData();
-  let tot=0,near=0,excl=0,act=0;
-  DB.clients.forEach(c=>{const d=data[c.id]||{};const t=(d.h1||0)+(d.h2||0);if(t>0)act++;tot+=t;const cat=getCategory(t);if(cat.next&&t>0&&(cat.next-t)<cat.next*.15)near++;if(cat.name==='EXCLUSIVE ★')excl++;});
-  document.getElementById('cli-count').textContent=act;
-  document.getElementById('cli-total').textContent=fmt(tot);
-  document.getElementById('cli-near').textContent=near;
-  document.getElementById('cli-excl').textContent=excl;
 }
-
-function copyViberMsg(cid,day,total){
+function copyViberMsg(cid,day){
   const c=DB.clients.find(x=>x.id===cid);if(!c)return;
-  const data=getCliData();const d=data[cid]||{h1:0,h2:0};
-  if(total===undefined) total=(d.h1||0)+(d.h2||0);
-  const cat=getCategory(total);
-  let msg='';
-  if(day==='15') msg=`Доброго дня, ${c.name}!\n\nПроміжні результати за ${MONTHS[cliMonth]}:\nСума замовлень (1-15): ${fmt(d.h1||0)}\n\nДо кінця місяця ще є час покращити результат! 💪\n\nZ повагою, AVANTI Cosmetics`;
-  else if(day==='27'){
-    if(cat.next&&total>0){const diff=cat.next-total;msg=`Доброго дня, ${c.name}!\n\nДо кінця місяця залишилось кілька днів.\nПоточна сума: ${fmt(total)}\nДо наступного рівня: ${fmt(diff)}\n\nМаємо час ще підтягнути! 🚀\n\nZ повагою, AVANTI Cosmetics`;}
-    else msg=`Доброго дня, ${c.name}!\n\nДо кінця місяця залишилось кілька днів.\nПоточна сума: ${fmt(total)}\n\nZ повагою, AVANTI Cosmetics`;
-  } else msg=`Доброго дня, ${c.name}!\n\n📊 Підсумки ${MONTHS[cliMonth]}:\nЗагальна сума замовлень: ${fmt(total)}\n${cat.name!=='—'?`Ваша категорія: ${cat.name}\nЗнижка: ${cat.gel}% (гель/лаки) · ${cat.other}% (інші ТМ)\n`:''}\nДякуємо за співпрацю! 🙏\n\nZ повагою, AVANTI Cosmetics`;
+  const msg=clubMsg(c,day);
+  if(!msg){toast('Для цього клієнта повідомлення не потрібне');return;}
   navigator.clipboard.writeText(msg).then(()=>{playSound('copy');toast(`📋 ${c.name} — скопійовано!`);}).catch(()=>{prompt('Скопіюйте вручну:',msg);});
 }
 
@@ -1890,34 +1871,17 @@ function deleteGroup(gid){if(!confirm('Видалити всіх клієнті�
 function deleteCli(id){if(!confirm('Видалити клієнта?'))return;DB.clients=DB.clients.filter(x=>x.id!==id);saveDB();renderClients();}
 
 function broadcastViber(day){
-  const data=getCliData();
-  let targets=[];
-  if(day==='15'){
-    targets=DB.clients.filter(c=>{const d=data[c.id]||{};return (d.h1||0)>0;});
-  } else if(day==='27'){
-    targets=DB.clients.filter(c=>{const d=data[c.id]||{};const t=(d.h1||0)+(d.h2||0);const cat=getCategory(t);return cat.next&&t>0&&(cat.next-t)<cat.next*.2;});
-  } else {
-    targets=DB.clients.filter(c=>{const d=data[c.id]||{};return ((d.h1||0)+(d.h2||0))>0;});
-  }
-  if(!targets.length){toast(day==='27'?'✅ Немає клієнтів близько до порогу':'❌ Немає клієнтів з сумами');return;}
-  // Show broadcast modal
-  const msgs=targets.map(c=>{
-    const d=data[c.id]||{h1:0,h2:0};
-    const total=(d.h1||0)+(d.h2||0);
-    const cat=getCategory(total);
-    let msg='';
-    if(day==='15') msg=`Доброго дня, ${c.name}!\n\nПроміжні результати за ${MONTHS[cliMonth]}:\nСума замовлень (1-15): ${fmt(d.h1||0)}\n\nДо кінця місяця ще є час покращити результат! 💪\n\nZ повагою, AVANTI Cosmetics`;
-    else if(day==='27'){const diff=cat.next-total;msg=`Доброго дня, ${c.name}!\n\nДо кінця місяця залишилось кілька днів.\nПоточна сума: ${fmt(total)}\nДо ${cat.next>=200000?'EXCLUSIVE':'наступного рівня'}: ${fmt(diff)}\n\nМаємо час ще підтягнути! 🚀\n\nZ повагою, AVANTI Cosmetics`;}
-    else msg=`Доброго дня, ${c.name}!\n\n📊 Підсумки ${MONTHS[cliMonth]}:\nЗагальна сума замовлень: ${fmt(total)}\n${cat.name!=='—'?`Ваша категорія: ${cat.name}\nЗнижка: ${cat.gel}% (гель/лаки) · ${cat.other}% (інші ТМ)\n`:''}\nДякуємо за співпрацю! 🙏\n\nZ повагою, AVANTI Cosmetics`;
-    return {name:c.name,msg};
-  });
+  const seen=new Set(),units=[];
+  DB.clients.forEach(c=>{const k=c.group||c.id;if(seen.has(k))return;seen.add(k);units.push(membersOf(c)[0]);});
+  const msgs=units.filter(c=>clubTarget(c,day)).map(c=>({name:c.name,msg:clubMsg(c,day)})).filter(x=>x.msg);
+  if(!msgs.length){toast(day==='1'?'❌ Немає даних за минулий місяць':'✅ Немає клієнтів для цієї розсилки');return;}
   openBroadcastModal(msgs,day);
 }
 
 let broadcastList=[], broadcastIdx=0;
 function openBroadcastModal(msgs,day){
   broadcastList=msgs; broadcastIdx=0;
-  const titles={'15':'📱 Розсилка 15-го числа','27':'⚠️ Нагадування 27-го','30':'📊 Підсумки 30-го'};
+  const titles={'1':'📱 1-ше: рівень і знижки на місяць','15':'📱 15-те: проміжний підсумок','25':'⚠️ 25-те: добрати до рівня'};
   document.getElementById('bcast-title').textContent=titles[day]||'📱 Розсилка';
   document.getElementById('bcast-count').textContent=`${msgs.length} клієнтів`;
   showBroadcastItem();
@@ -1943,7 +1907,7 @@ function bcastSkip(){broadcastIdx++;showBroadcastItem();}
 function closeBroadcast(){document.getElementById('broadcast-overlay').classList.remove('open');}
 
 // ── EXCEL IMPORT ──
-function importFromExcel(e){
+function importFromExcel(e,mode){
   const file=e.target.files[0];if(!file)return;
   document.getElementById('excel-hint').style.display='block';
 
@@ -1995,13 +1959,15 @@ function importFromExcel(e){
       // Записуємо в h1 (місячна сума цілком)
       Object.entries(sums).forEach(([cid,total])=>{
         if(!DB.cliData[cliKey()][cid]) DB.cliData[cliKey()][cid]={h1:0,h2:0};
-        DB.cliData[cliKey()][cid].h1=Math.round(total*100)/100;
+        const v=Math.round(total*100)/100;
+        if(mode==='dp'){DB.cliData[cliKey()][cid].dp=v;}
+        else{DB.cliData[cliKey()][cid].h1=v;DB.cliData[cliKey()][cid].h2=0;}
         matched++;
       });
 
       saveDB();renderClients();
       if(matched>0){
-        toast(`✅ Імпортовано ${matched} клієнтів з Excel!`);
+        toast(`✅ ${mode==='dp'?'Deeply':'Замовлення'}: імпортовано ${matched} клієнтів за ${MONTHS[cliMonth]}`);
       } else {
         toast('⚠️ Клієнтів не знайдено. Перевір що файл з 1С правильний.');
       }
