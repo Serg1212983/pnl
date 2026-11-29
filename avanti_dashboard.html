@@ -1186,6 +1186,21 @@ let DB=(function(){
   save(DB);
   localStorage.setItem('avanti_mig_groups1','1');
 }catch(e){console.error(e);}})();
+// разова міграція 2: клієнти, яких не було в списку; Цонинець — у групу Бісун
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups2'))return;
+  const L=DB.clients, low=t=>String(t).toLowerCase();
+  function ensure(id,name,surname){let c=L.find(x=>x.id===id)||L.find(x=>low(x.name).replace(/фоп\s*/,'').startsWith(surname));if(!c){c={id,name,phone:''};L.push(c);}return c;}
+  ensure('cmog','Могилюк Анжела','могилюк');
+  ensure('cyav','Яворська Яна','яворськ');
+  ensure('clys','Лисік Олена','лисік');
+  ensure('cmat','Матвієнко Олександр','матвієнко');
+  ensure('ckoc','Коцур Надія','коцур');
+  const t=ensure('ctso','Цонинець Юлія','цонинець'); t.group='g2';
+  const g=L.filter(x=>x.group==='g2'); g.forEach(x=>L.splice(L.indexOf(x),1));
+  L.push(...g);
+  save(DB); localStorage.setItem('avanti_mig_groups2','1');
+}catch(e){console.error(e);}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
 
@@ -1960,7 +1975,7 @@ function importFromExcel(e,mode){
       }
 
       // Збираємо суми по клієнтах (можуть бути дублікати — Сабов 4 рази)
-      const sums={};
+      const sums={}, added=[];
       // шукаємо рядок заголовків: колонки «Контрагент» і «Сумма/Сума» у будь-якому порядку
       let nameCol=0, amtCol=1, startRow=0;
       for(let r=0;r<Math.min(rows.length,15);r++){
@@ -1984,10 +1999,18 @@ function importFromExcel(e,mode){
         DB.clients.forEach(c=>{
           const cw=normalize(c.name).split(/\s+/).filter(w=>w.length>2);
           const nw=nameNorm.split(/\s+/);
-          let sc=cw.filter(w=>nw.some(x=>x.startsWith(w)||w.startsWith(x)&&x.length>3)).length;
-          if(sc>0&&sc===cw.length) sc+=0.5; // усі слова назви клієнта збіглися
+          const hit=w=>nw.some(x=>x.startsWith(w)||w.startsWith(x)&&x.length>3);
+          if(!cw.length||!hit(cw[0])) return; // прізвище має збігтися обов'язково
+          let sc=cw.filter(hit).length;
+          if(sc===cw.length) sc+=0.5; // усі слова назви клієнта збіглися
           if(sc>best){best=sc;client=c;}
         });
+        // немає такого клієнта в дашборді → додаємо нового
+        if(!client){
+          const clean=nameRaw.replace(/^\s*фоп\s*/i,'').replace(/\s+/g,' ').trim();
+          client={id:'cx'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:clean,phone:''};
+          DB.clients.push(client); added.push(clean);
+        }
         if(!client) return;
 
         // Сумуємо якщо клієнт зустрічається кілька разів (як Сабов)
@@ -2006,7 +2029,7 @@ function importFromExcel(e,mode){
 
       saveDB();renderClients();
       if(matched>0){
-        toast(`✅ ${mode==='dp'?'Deeply':'Замовлення'}: імпортовано ${matched} клієнтів за ${MONTHS[cliMonth]}`);
+        toast(`✅ ${mode==='dp'?'Deeply':'Замовлення'}: ${matched} клієнтів за ${MONTHS[cliMonth]}${added.length?` · нових додано: ${added.length}`:''}`);
       } else {
         toast('⚠️ Клієнтів не знайдено. Перевір що файл з 1С правильний.');
       }
