@@ -1207,6 +1207,19 @@ let DB=(function(){
   DB.clients.filter(c=>/осак\s+натал/i.test(c.name)).forEach(c=>c.noMsg=true);
   save(DB); localStorage.setItem('avanti_mig_groups3','1');
 }catch(e){}})();
+// разова міграція 4: «Булеза» = ФОП Костак
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups4'))return;
+  const k=DB.clients.find(c=>/костак/i.test(c.name));
+  if(k){
+    k.alias=[...new Set([...(k.alias||[]),'Булеза'])];
+    DB.clients.filter(c=>/булез/i.test(c.name)&&c!==k).forEach(b=>{
+      Object.values(DB.cliData).forEach(m=>{ if(m[b.id]){ const t=m[k.id]||(m[k.id]={h1:0,h2:0}); t.h1=(t.h1||0)+(m[b.id].h1||0); t.h2=(t.h2||0)+(m[b.id].h2||0); t.dp=(t.dp||0)+(m[b.id].dp||0); delete m[b.id]; } });
+      DB.clients.splice(DB.clients.indexOf(b),1);
+    });
+  }
+  save(DB); localStorage.setItem('avanti_mig_groups4','1');
+}catch(e){}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
 
@@ -1988,7 +2001,7 @@ function importFromExcel(e,mode){
       for(let r=0;r<Math.min(rows.length,15);r++){
         const hdr=rows[r].map(x=>String(x).toLowerCase().trim());
         const ni=hdr.findIndex(h=>/контрагент|покупат|покупець|клієнт/.test(h));
-        const ai=hdr.findIndex(h=>/^сум/.test(h));
+        let ai=hdr.findIndex(h=>/^сум/.test(h)); if(ai<0) ai=hdr.findIndex(h=>/стоим|вартіст|выручк|виручк/.test(h));
         if(ni>=0&&ai>=0){nameCol=ni;amtCol=ai;startRow=r+1;break;}
       }
       rows.slice(startRow).forEach(row=>{
@@ -2004,6 +2017,7 @@ function importFromExcel(e,mode){
         // обираємо клієнта з найбільшою кількістю збігів слів (щоб «Осак Наталія» ≠ «Осак Олександр»)
         let client=null,best=0;
         DB.clients.forEach(c=>{
+          if((c.alias||[]).some(a=>nameNorm.includes(normalize(a)))){ if(best<99){best=99;client=c;} return; }
           const cw=normalize(c.name).split(/\s+/).filter(w=>w.length>2);
           const nw=nameNorm.split(/\s+/);
           const hit=w=>nw.some(x=>x.startsWith(w)||w.startsWith(x)&&x.length>3);
@@ -2025,6 +2039,8 @@ function importFromExcel(e,mode){
         sums[client.id]+=amt;
       });
 
+      // новий файл повністю замінює суми місяця (щоб не лишалось старих помилкових значень)
+      Object.values(DB.cliData[cliKey()]).forEach(d=>{ if(mode==='dp') d.dp=0; else {d.h1=0;d.h2=0;} });
       // Записуємо в h1 (місячна сума цілком)
       Object.entries(sums).forEach(([cid,total])=>{
         if(!DB.cliData[cliKey()][cid]) DB.cliData[cliKey()][cid]={h1:0,h2:0};
