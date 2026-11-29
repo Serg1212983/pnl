@@ -1201,6 +1201,12 @@ let DB=(function(){
   L.push(...g);
   save(DB); localStorage.setItem('avanti_mig_groups2','1');
 }catch(e){console.error(e);}})();
+// разова міграція 3: Осак Наталія — окремі оптові умови, без повідомлень Клубу
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups3'))return;
+  DB.clients.filter(c=>/осак\s+натал/i.test(c.name)).forEach(c=>c.noMsg=true);
+  save(DB); localStorage.setItem('avanti_mig_groups3','1');
+}catch(e){}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
 
@@ -1814,7 +1820,7 @@ function clubMsg(c,day){
   const G=greetOf(c), S='\n\nAVANTI Cosmetics';
   if(day==='1'){
     const dp=unitDeeply(c,prevKeyOf());
-    const dPart=dp>0?`, Deeply −${String(deeplyDisc(dp)).replace('.',',')}%`:'';
+    const dPart=(dp>0||membersOf(c)[0].deeply)?`, Deeply −${String(deeplyDisc(dp)).replace('.',',')}%`:'';
     return `${G} З 1 ${MONTHS_GEN[cliMonth]} ваш рівень у Клубі AVANTI — ${lvl.name}.\n\nВаші знижки на ${MONTHS[cliMonth].toLowerCase()}: гель-лаки −${lvl.gel}%, інші бренди −${lvl.other}%${dPart}.\n\nДякуємо, що працюєте з нами!`+S;
   }
   const gapKeep=Math.max(0,lvl.min-tot);
@@ -1868,7 +1874,7 @@ function renderClients(){
           <span class="client-total" style="color:${tot>0?'var(--text)':'var(--muted)'}">${fmt(tot)}</span>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${lvl.gel}%</b> · інші ТМ <b style="color:var(--text)">−${lvl.other}%</b>${dpPrev>0?` · Deeply <b style="color:var(--text)">−${String(deeplyDisc(dpPrev)).replace('.',',')}%</b>`:''}</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${lvl.gel}%</b> · інші ТМ <b style="color:var(--text)">−${lvl.other}%</b>${(dpPrev>0||owner.deeply)?` · Deeply <b style="color:var(--text)">−${String(deeplyDisc(dpPrev)).replace('.',',')}%</b>`:''}</div>
       ${risk?`<div style="font-size:12px;color:var(--amber);margin-bottom:8px;">⚠️ Для збереження рівня ${lvl.name} бракує ${fmt(gapKeep)}</div>`:''}
       ${cur.next&&tot>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До ${cur.nextName}: ${fmt(cur.next-tot)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%"></div></div></div>`:''}`;
     members.forEach(c=>{
@@ -1884,6 +1890,7 @@ function renderClients(){
     });
     html+=`<div class="client-bottom" style="flex-wrap:wrap;gap:6px;">
         <input class="inp" style="max-width:170px;padding:6px 10px;font-size:12px;" placeholder="Звертання, напр. Ірино" value="${(owner.greet||'').replace(/"/g,'&quot;')}" oninput="setCliField('${owner.id}','greet',this.value)">
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${owner.deeply?'checked':''} onchange="setCliField('${owner.id}','deeply',this.checked);renderClients()"> купує Deeply</label>
         <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ${owner.noMsg?'checked':''} onchange="setCliField('${owner.id}','noMsg',this.checked);renderClients()"> не надсилати</label>
         <button class="viber-btn" onclick="copyViberMsg('${owner.id}','1')">📱 1-ше</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','15')">📱 15-те</button><button class="viber-btn" onclick="copyViberMsg('${owner.id}','25')">📱 25-те</button>
         <button style="padding:4px 10px;border-radius:6px;border:1px solid rgba(251,113,133,.2);background:transparent;color:var(--red);font-size:11px;cursor:pointer;margin-left:auto" onclick="${isGroup?`deleteGroup('${owner.group}')`:`deleteCli('${owner.id}')`}">✕</button>
@@ -1968,7 +1975,7 @@ function importFromExcel(e,mode){
 
       // Функція нормалізації прізвища для пошуку
       function normalize(s){
-        return s.toString().toLowerCase()
+        return s.toString().toLowerCase().replace(/є/g,'е').replace(/ё/g,'е').replace(/ї/g,'і').replace(/[ʼ'’`]/g,'')
           .replace(/фоп\s*/gi,'')
           .replace(/\(.*?\)/g,'')
           .trim();
