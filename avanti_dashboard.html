@@ -889,7 +889,7 @@ select.inp option{background:var(--s2);}
     <div class="prog-track" style="margin-bottom:14px;"><div class="prog-fill" id="bcast-progress" style="background:var(--cyan);width:0%"></div></div>
     <div style="font-size:13px;font-weight:700;color:var(--cyan);margin-bottom:8px;" id="bcast-name"></div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Натисни 📋 Копіювати → вставляй у Viber → переходь до наступного</div>
-    <textarea id="bcast-msg" class="inp" style="height:160px;font-size:13px;resize:none;line-height:1.6;" readonly></textarea>
+    <textarea id="bcast-msg" class="inp" style="height:160px;font-size:13px;resize:none;line-height:1.6;"></textarea>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeBroadcast()">✕ Закрити</button>
       <button class="btn btn-ghost" onclick="bcastSkip()">→ Пропустити</button>
@@ -1244,6 +1244,20 @@ let DB=(function(){
   });
   const g=L.filter(x=>x.group==='g2'); g.forEach(x=>L.splice(L.indexOf(x),1)); L.push(...g);
   save(DB); localStorage.setItem('avanti_mig_groups6','1');
+}catch(e){}})();
+// разова міграція 7: стартові (мінімальні) умови Немеш і партнера у Сваляві
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups7'))return;
+  const own=(re)=>{const c=DB.clients.find(x=>re.test(x.name));return c?(c.group?DB.clients.find(x=>x.group===c.group):c):null;};
+  const n=own(/немеш/i); if(n){n.minGel=23;n.minOther=10;n.minDp=23;}
+  const r=own(/роменськ|морозько/i); if(r){r.minGel=23;r.minOther=10;r.minDp=23;r.partnerLabel='ексклюзивного партнера у Сваляві';}
+  save(DB); localStorage.setItem('avanti_mig_groups7','1');
+}catch(e){}})();
+// разова міграція 8: без повтору «AVANTI Cosmetics» у статусі
+(function(){try{
+  if(localStorage.getItem('avanti_mig_groups8'))return;
+  DB.clients.forEach(c=>{if(c.partnerLabel) c.partnerLabel=c.partnerLabel.replace(/\s*AVANTI Cosmetics\s*/i,' ').replace(/\s+/g,' ').trim();});
+  save(DB); localStorage.setItem('avanti_mig_groups8','1');
 }catch(e){}})();
 function saveDB(){DB._v=DATA_VERSION;DB._ts=Date.now();save(DB);}
 function serializeDB(){ return DB; }
@@ -1853,33 +1867,50 @@ function unitDeeply(c,key){const data=DB.cliData[key]||{};return membersOf(c).re
 function unitLevel(c){return getCategory(unitTotal(c,prevKeyOf()));}
 function fmtS(v){return Math.round(v).toLocaleString('uk')+' ₴';}
 function greetOf(c){const g=(c.greet||'').trim();return g?`${g}, доброго дня!`:'Доброго дня!';}
+// індивідуальні мінімальні знижки (партнерські умови): клієнт завжди отримує кращу з двох — Клуб або мінімум
+function ownerOf(c){return membersOf(c)[0];}
+function minOf(c){const o=ownerOf(c);return {gel:+o.minGel||0,other:+o.minOther||0,dp:+o.minDp||0,label:(o.partnerLabel||'').trim()};}
+function hasMin(c){const m=minOf(c);return m.gel>0||m.other>0;}
+function clubBeats(c,L){const m=minOf(c);return L.gel>=m.gel&&L.other>=m.other;}
+function floorIdx(c){const i=CLUB.findIndex(L=>clubBeats(c,L));return i<0?CLUB.length-1:i;}
+function effDisc(c,L){const m=minOf(c);return {gel:Math.max(L.gel,m.gel),other:Math.max(L.other,m.other)};}
+function nextTarget(c,cur){ // наступний рівень, який реально щось змінює для клієнта
+  if(!cur.next) return null;
+  let k=cur.idx+1; if(hasMin(c)) k=Math.max(k,floorIdx(c));
+  if(k>=CLUB.length||k<=cur.idx) return null;
+  return CLUB[k];
+}
+function keepGap(c,lvl,tot){ if(hasMin(c)&&!clubBeats(c,lvl)) return 0; return Math.max(0,lvl.min-tot); }
 function clubMsg(c,day){
   const lvl=unitLevel(c), tot=unitTotal(c,cliKey()), cur=getCategory(tot);
-  const G=greetOf(c), S='\n\nAVANTI Cosmetics';
+  const G=greetOf(c), S='\nAVANTI Cosmetics', m=minOf(c);
   if(day==='1'){
     const dp=unitDeeply(c,prevKeyOf());
-    const dPart=(dp>0||membersOf(c)[0].deeply)?`, Deeply −${String(deeplyDisc(dp)).replace('.',',')}%`:'';
-    return `${G} З 1 ${MONTHS_GEN[cliMonth]} ваш рівень у Клубі AVANTI — ${lvl.name}.\n\nВаші знижки на ${MONTHS[cliMonth].toLowerCase()}: гель-лаки −${lvl.gel}%, інші бренди −${lvl.other}%${dPart}.\n\nДякуємо, що працюєте з нами!`+S;
+    const dv=Math.max(deeplyDisc(dp),m.dp);
+    const dPart=(dp>0||ownerOf(c).deeply||m.dp>0)?`, Deeply −${String(dv).replace('.',',')}%`:'';
+    const e=effDisc(c,lvl), mon=MONTHS[cliMonth].toLowerCase();
+    if(hasMin(c)&&!clubBeats(c,lvl))
+      return `${G} Ваші умови на ${mon}${m.label?` як ${m.label}`:''}: гель-лаки −${e.gel}%, інші бренди −${e.other}%${dPart}. Дякуємо, що працюєте з нами!`+S;
+    return `${G} З 1 ${MONTHS_GEN[cliMonth]} ваш рівень у Клубі AVANTI — ${lvl.name}. Ваші знижки на ${mon}: гель-лаки −${e.gel}%, інші бренди −${e.other}%${dPart}. Дякуємо, що працюєте з нами!`+S;
   }
-  const gapKeep=Math.max(0,lvl.min-tot);
+  const gapKeep=keepGap(c,lvl,tot), tg=nextTarget(c,cur);
   if(day==='15'){
     if(gapKeep>0) return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. Для збереження рівня ${lvl.name} до кінця місяця залишилося ${fmtS(gapKeep)}.`+S;
-    if(cur.next) return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. До рівня ${cur.nextName} бракує ${fmtS(cur.next-tot)}.`+S;
+    if(tg) return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. До рівня ${tg.name} бракує ${fmtS(tg.min-tot)}.`+S;
     return `${G} Станом на 15 ${MONTHS_GEN[cliMonth]} ваші замовлення — ${fmtS(tot)}. Рівень ${cur.name} на ${MONTHS[nextMonthIdx()].toLowerCase()} уже ваш. Дякуємо!`+S;
   }
-  // 25-те
   if(gapKeep>0) return `${G} До збереження рівня ${lvl.name} і вашої знижки на ${MONTHS[nextMonthIdx()].toLowerCase()} бракує ${fmtS(gapKeep)}. Чи вдасться добрати до кінця місяця? Якщо так, підкажемо, що варто дозамовити.`+S;
-  if(cur.next) return `${G} До рівня ${cur.nextName} вам бракує ${fmtS(cur.next-tot)}. Замовте до кінця ${MONTHS_GEN[cliMonth]}, і з ${MONTHS_GEN[nextMonthIdx()]} діятимуть умови ${cur.nextName}.`+S;
+  if(tg) return `${G} До рівня ${tg.name} вам бракує ${fmtS(tg.min-tot)}. Замовте до кінця ${MONTHS_GEN[cliMonth]}, і з ${MONTHS_GEN[nextMonthIdx()]} діятимуть умови ${tg.name}: гель-лаки −${effDisc(c,tg).gel}%, інші бренди −${effDisc(c,tg).other}%.`+S;
   return '';
 }
 // кому надсилати: 25-те — усім із ризиком втратити рівень + тим, кому до наступного ≤30% порогу
 function clubTarget(c,day){
-  if(c.noMsg) return false;
-  const lvl=unitLevel(c), tot=unitTotal(c,cliKey()), cur=getCategory(tot);
+  if(ownerOf(c).noMsg) return false;
+  const lvl=unitLevel(c), tot=unitTotal(c,cliKey()), cur=getCategory(tot), tg=nextTarget(c,cur);
   if(day==='1') return unitTotal(c,prevKeyOf())>0;
   if(day==='15') return tot>0||lvl.min>0;
-  if(lvl.min>tot) return true;
-  return !!(cur.next&&tot>0&&(cur.next-tot)<=cur.next*0.3);
+  if(keepGap(c,lvl,tot)>0) return true;
+  return !!(tg&&tot>0&&(tg.min-tot)<=tg.min*0.3);
 }
 function setCliField(cid,f,v){const c=DB.clients.find(x=>x.id===cid);if(!c)return;c[f]=v;saveDB();}
 function setCliDp(cid,v){if(!DB.cliData[cliKey()])DB.cliData[cliKey()]={};if(!DB.cliData[cliKey()][cid])DB.cliData[cliKey()][cid]={h1:0,h2:0};DB.cliData[cliKey()][cid].dp=parseFloat(v)||0;saveDB();}
@@ -1894,7 +1925,7 @@ function renderClients(){
   units.forEach(owner=>{
     const members=membersOf(owner), isGroup=!!owner.group;
     const tot=unitTotal(owner,cliKey()), lvl=unitLevel(owner), cur=getCategory(tot);
-    const gapKeep=Math.max(0,lvl.min-tot);
+    const gapKeep=keepGap(owner,lvl,tot);
     const risk=gapKeep>0;
     const isNear=risk||(cur.next&&tot>0&&(cur.next-tot)<cur.next*.2);
     if(tot>0){activeCount++;totalOborot+=tot;}
@@ -1912,8 +1943,15 @@ function renderClients(){
           <span class="client-total" style="color:${tot>0?'var(--text)':'var(--muted)'}">${fmt(tot)}</span>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${lvl.gel}%</b> · інші ТМ <b style="color:var(--text)">−${lvl.other}%</b>${(dpPrev>0||owner.deeply)?` · Deeply <b style="color:var(--text)">−${String(deeplyDisc(dpPrev)).replace('.',',')}%</b>`:''}</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${hasMin(owner)&&!clubBeats(owner,lvl)?'🤝 Умови партнера · ':''}Знижки цього місяця: гель-лаки <b style="color:var(--text)">−${effDisc(owner,lvl).gel}%</b> · інші ТМ <b style="color:var(--text)">−${effDisc(owner,lvl).other}%</b>${(dpPrev>0||owner.deeply||minOf(owner).dp>0)?` · Deeply <b style="color:var(--text)">−${String(Math.max(deeplyDisc(dpPrev),minOf(owner).dp)).replace('.',',')}%</b>`:''}</div>
       ${unitDeeply(owner,cliKey())>tot?`<div style="font-size:12px;color:var(--red);margin-bottom:8px;">⚠️ Deeply (${fmt(unitDeeply(owner,cliKey()))}) більше за загальну суму замовлень — завантажте «Усі замовлення» за цей місяць</div>`:''}
+      <details style="font-size:11px;color:var(--muted);margin-bottom:8px;"><summary style="cursor:pointer;">⚙ Індивідуальні умови${hasMin(owner)?` (гель −${minOf(owner).gel}%, інші −${minOf(owner).other}%)`:''}</summary>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">
+          мін. гель-лаки % <input class="inp" style="width:60px;padding:4px 6px;font-size:12px;" type="number" value="${owner.minGel||''}" onchange="setCliField('${owner.id}','minGel',this.value);renderClients()">
+          інші % <input class="inp" style="width:60px;padding:4px 6px;font-size:12px;" type="number" value="${owner.minOther||''}" onchange="setCliField('${owner.id}','minOther',this.value);renderClients()">
+          Deeply % <input class="inp" style="width:60px;padding:4px 6px;font-size:12px;" type="number" value="${owner.minDp||''}" onchange="setCliField('${owner.id}','minDp',this.value);renderClients()">
+          <input class="inp" style="flex:1;min-width:200px;padding:4px 6px;font-size:12px;" placeholder="статус у тексті, напр. ексклюзивного партнера у Сваляві" value="${(owner.partnerLabel||'').replace(/"/g,'&quot;')}" onchange="setCliField('${owner.id}','partnerLabel',this.value)">
+        </div></details>
       ${risk?`<div style="font-size:12px;color:var(--amber);margin-bottom:8px;">⚠️ Для збереження рівня ${lvl.name} бракує ${fmt(gapKeep)}</div>`:''}
       ${cur.next&&tot>0?`<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;"><span>До ${cur.nextName}: ${fmt(cur.next-tot)}</span><span>${pct}%</span></div><div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%"></div></div></div>`:''}`;
     members.forEach(c=>{
